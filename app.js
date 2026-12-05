@@ -140,12 +140,13 @@
         id: 'TG-DEMO-' + i, time: new Date(now - hrs * 36e5).toISOString(), nim, name, category, fileName, size,
         mime: '', fileId: '', url: '', reviewed: i === 1, note: ''
       });
+      const openAt = new Date(now + 864e5 * 2); openAt.setHours(8, 0, 0, 0);
       return {
         password: 'admin',
         settings: {
           drawers: {
-            book: { open: true, deadline: new Date(now + 864e5 * 6).toISOString(), maxFiles: 2, maxMB: 5, extensions: 'pdf,doc,docx,odt' },
-            digital: { open: true, deadline: '', maxFiles: 2, maxMB: 50, extensions: '' }
+            book: { open: true, openAt: '', deadline: new Date(now + 864e5 * 6).toISOString(), maxFiles: 2, maxMB: 5, extensions: 'pdf,doc,docx,odt' },
+            digital: { open: false, openAt: openAt.toISOString(), deadline: '', maxFiles: 2, maxMB: 50, extensions: '' }
           },
           rosterRequired: false,
           announcement: 'Book Chapter: kirim versi PDF.\nDigital Product boleh berupa video, slide, atau tautan dalam PDF.'
@@ -163,12 +164,13 @@
     const save = (db) => { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) { /* penuh */ } };
     const fail = (m, code) => { const e = new Error(m); e.code = code || ''; return e; };
     const extList = (s) => String(s || '').split(/[\s,;]+/).map((x) => x.replace(/^\./, '').toLowerCase()).filter(Boolean);
-    const isOpen = (d) => d.open && !(d.deadline && Date.now() > new Date(d.deadline).getTime());
+    const isLocked = (d) => !d.open && !(d.openAt && Date.now() >= new Date(d.openAt).getTime());
+    const isOpen = (d) => !isLocked(d) && !(d.deadline && Date.now() > new Date(d.deadline).getTime());
     function pub(db) {
       const drawers = {};
       Object.keys(CAT).forEach((k) => {
         const d = db.settings.drawers[k];
-        drawers[k] = { key: k, label: CAT[k].label, open: d.open, isOpen: isOpen(d), deadline: d.deadline, maxFiles: d.maxFiles, maxMB: d.maxMB, extensions: extList(d.extensions) };
+        drawers[k] = { key: k, label: CAT[k].label, open: d.open, openAt: d.openAt || '', locked: isLocked(d), isOpen: isOpen(d), deadline: d.deadline, maxFiles: d.maxFiles, maxMB: d.maxMB, extensions: extList(d.extensions) };
       });
       return { course: 'ICT & AI in ELT', lecturer: 'Bahruddin', drawers, rosterRequired: db.settings.rosterRequired, announcement: db.settings.announcement, serverTime: Date.now() };
     }
@@ -187,7 +189,8 @@
         case 'initUpload': {
           const d = db.settings.drawers[b.category];
           if (!d) throw fail('Kategori tugas tidak dikenal.');
-          if (!isOpen(d)) throw fail('Laci ' + CAT[b.category].label + ' sedang ditutup. Pengumpulan tidak diterima.', 'CLOSED');
+          if (isLocked(d)) throw fail('Laci ' + CAT[b.category].label + ' masih dikunci oleh dosen.', 'CLOSED');
+          if (!isOpen(d)) throw fail('Batas waktu laci ' + CAT[b.category].label + ' sudah lewat.', 'CLOSED');
           const nim = cleanNim(b.nim);
           if (db.settings.rosterRequired && !db.students.some((s) => s.nim === nim)) throw fail('NIM ' + nim + ' belum terdaftar. Hubungi dosen.');
           if (b.size > d.maxMB * 1048576) throw fail('Ukuran file melebihi ' + d.maxMB + ' MB.');
@@ -216,6 +219,7 @@
             const src = (inc.drawers || {})[k]; if (!src) return;
             const d = db.settings.drawers[k];
             d.open = !!src.open;
+            d.openAt = src.openAt ? new Date(src.openAt).toISOString() : '';
             d.deadline = src.deadline ? new Date(src.deadline).toISOString() : '';
             d.maxFiles = Math.max(1, Math.min(10, parseInt(src.maxFiles, 10) || 1));
             d.maxMB = Math.max(1, Math.min(50, Number(src.maxMB) || 1));
@@ -265,23 +269,30 @@
   let cfg = {
     course: 'ICT & AI in ELT', lecturer: 'Bahruddin', rosterRequired: false, announcement: '',
     drawers: {
-      book: { key: 'book', label: 'Book Chapter', open: true, isOpen: true, deadline: '', maxFiles: 2, maxMB: 5, extensions: ['pdf', 'doc', 'docx', 'odt'] },
-      digital: { key: 'digital', label: 'Digital Product', open: true, isOpen: true, deadline: '', maxFiles: 2, maxMB: 50, extensions: [] }
+      book: { key: 'book', label: 'Book Chapter', open: true, openAt: '', isOpen: true, deadline: '', maxFiles: 2, maxMB: 5, extensions: ['pdf', 'doc', 'docx', 'odt'] },
+      digital: { key: 'digital', label: 'Digital Product', open: true, openAt: '', isOpen: true, deadline: '', maxFiles: 2, maxMB: 50, extensions: [] }
     }
   };
   let timeOffset = 0;
   const now = () => Date.now() + timeOffset;
 
-  function drawerOpenNow(d) {
-    if (!d.open) return false;
-    if (d.deadline && now() > new Date(d.deadline).getTime()) return false;
-    return true;
+  function drawerLockedNow(d, t = now()) {
+    if (d.open) return false;
+    return !(d.openAt && t >= new Date(d.openAt).getTime());
   }
-  function closedReason(d) {
-    if (!d.open) return 'Ditutup';
-    if (d.deadline && now() > new Date(d.deadline).getTime()) return 'Lewat batas';
+  function drawerPastDeadline(d, t = now()) {
+    return !!(d.deadline && t > new Date(d.deadline).getTime());
+  }
+  function drawerOpenNow(d) {
+    return !drawerLockedNow(d) && !drawerPastDeadline(d);
+  }
+  function closedReason(d, t) {
+    if (drawerLockedNow(d, t)) return 'Dikunci';
+    if (drawerPastDeadline(d, t)) return 'Lewat batas';
     return '';
   }
+  const dateLong = new Intl.DateTimeFormat('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  const timeZoned = new Intl.DateTimeFormat('id-ID', { hour: '2-digit', minute: '2-digit', timeZoneName: 'short' });
 
   function applyConfig(c) {
     if (c) {
@@ -322,8 +333,15 @@
 
   function startClock() {
     const hh = $('#hh'), mh = $('#mh'), sh = $('#sh');
+    const dcH = $('#dcH'), dcM = $('#dcM'), dcS = $('#dcS'), dcDate = $('#dcDate');
+    const pad = (n) => String(n).padStart(2, '0');
     const tick = () => {
       const d = new Date(now());
+      dcH.textContent = pad(d.getHours());
+      dcM.textContent = pad(d.getMinutes());
+      dcS.textContent = pad(d.getSeconds());
+      const ds = dateLong.format(d);
+      if (dcDate.textContent !== ds) { dcDate.textContent = ds; dcDate.setAttribute('datetime', d.toISOString().slice(0, 10)); }
       const s = d.getSeconds(), m = d.getMinutes() + s / 60, h = (d.getHours() % 12) + m / 60;
       hh.style.transform = `rotate(${h * 30}deg)`;
       mh.style.transform = `rotate(${m * 6}deg)`;
@@ -343,6 +361,8 @@
   const fileInput = $('#fileInput');
   const drop = $('#drop');
   let active = null;         // kategori laci yang sedang terbuka
+  let panel = null;          // elemen yang sedang tampil: map pengumpulan atau kartu kunci
+  const lockNote = $('#lockNote');
   let animating = false;
   let uploading = false;
   let lastFocus = null;
@@ -360,8 +380,8 @@
     try { localStorage.setItem('laci_identity', JSON.stringify({ name: fName.value.trim(), nim: cleanNim(fNim.value) })); } catch (e) { /* abaikan */ }
   }
 
-  function folderBaseTransform() {
-    const t = getComputedStyle(folder).transform;
+  function folderBaseTransform(el = folder) {
+    const t = getComputedStyle(el).transform;
     return t && t !== 'none' ? t : '';
   }
 
@@ -374,24 +394,28 @@
     slot.classList.remove('is-closing');
     slot.classList.add('is-open');
     await sleep(reduceMotion ? 0 : 400);
-    prepareFolder(cat);
+    const d = cfg.drawers[cat];
+    d.isOpen = drawerOpenNow(d);
+    panel = d.isOpen ? folder : lockNote;
+    if (d.isOpen) prepareFolder(cat); else prepareLockNote(cat);
     backdrop.hidden = false;
     backdrop.classList.remove('leaving');
-    folder.hidden = false;
-    const base = folderBaseTransform();
+    panel.hidden = false;
+    const base = folderBaseTransform(panel);
     if (!reduceMotion) {
-      const fr = folder.getBoundingClientRect();
+      const fr = panel.getBoundingClientRect();
       const dr = drawerEl(cat).getBoundingClientRect();
       const dx = (dr.left + dr.width / 2) - (fr.left + fr.width / 2);
       const dy = (dr.top + dr.height * 0.35) - (fr.top + fr.height / 2);
       const s = Math.max(0.2, Math.min(0.55, dr.width / fr.width * 0.7));
-      folder.animate([
+      panel.animate([
         { transform: `${base} translate(${dx}px, ${dy}px) scale(${s}) rotate(-2deg)`, opacity: 0 },
         { opacity: 1, offset: 0.35 },
         { transform: base || 'none', opacity: 1 }
       ], { duration: 560, easing: 'cubic-bezier(.2,.9,.25,1.04)' });
     }
-    setTimeout(() => {
+    if (panel === lockNote) setTimeout(() => $('#lockClose').focus({ preventScroll: true }), reduceMotion ? 0 : 420);
+    else setTimeout(() => {
       (fName.value ? (fNim.value ? (cfg.drawers[cat].isOpen ? drop : $('#folderClose')) : fNim) : fName).focus({ preventScroll: true });
     }, reduceMotion ? 0 : 420);
     animating = false;
@@ -402,21 +426,23 @@
     if (uploading) { toast('Tunggu sampai pengunggahan selesai.', 'info'); return; }
     animating = true;
     const cat = active;
-    const base = folderBaseTransform();
+    const el = panel || folder;
+    const base = folderBaseTransform(el);
     backdrop.classList.add('leaving');
     if (!reduceMotion) {
-      const fr = folder.getBoundingClientRect();
+      const fr = el.getBoundingClientRect();
       const dr = drawerEl(cat).getBoundingClientRect();
       const dx = (dr.left + dr.width / 2) - (fr.left + fr.width / 2);
       const dy = (dr.top + dr.height * 0.1) - (fr.top + fr.height / 2);
       const s = Math.max(0.15, Math.min(0.5, dr.width / fr.width * 0.6));
-      await folder.animate([
+      await el.animate([
         { transform: base || 'none', opacity: 1 },
         { opacity: 1, offset: 0.7 },
         { transform: `${base} translate(${dx}px, ${dy}px) scale(${s})`, opacity: 0 }
       ], { duration: 420, easing: 'cubic-bezier(.5,0,.75,.2)' }).finished.catch(() => {});
     }
-    folder.hidden = true;
+    el.hidden = true;
+    panel = null;
     backdrop.hidden = true;
     if (withPaper) dropPaper(cat);
     await sleep(withPaper && !reduceMotion ? 380 : 60);
@@ -486,6 +512,25 @@
       : `Format apa pun, maksimal ${d.maxMB} MB per file`;
     renderSlots();
     if (nimOk(fNim.value)) fetchStatus(cleanNim(fNim.value));
+  }
+
+  function prepareLockNote(cat) {
+    const d = cfg.drawers[cat];
+    const box = $('#lockBody');
+    $('#lockDrawer').textContent = 'Laci ' + CAT[cat].label;
+    const when = (iso) => {
+      const t = new Date(iso);
+      return `tanggal <b>${esc(dateLong.format(t))}</b> pukul <b>${esc(timeZoned.format(t))}</b>`;
+    };
+    if (drawerLockedNow(d)) {
+      $('#lockTitle').textContent = 'Laci masih dikunci oleh dosen.';
+      box.innerHTML = d.openAt
+        ? `<p>Dibuka ${when(d.openAt)}.</p><p class="lock-count">${icon('clock')}${esc(countdownText(d.openAt).replace('batas waktu sudah lewat', 'sebentar lagi'))}</p>`
+        : '<p>Jadwal pembukaan belum ditentukan. Pantau pengumuman dari dosen.</p>';
+    } else {
+      $('#lockTitle').textContent = 'Batas waktu pengumpulan sudah lewat.';
+      box.innerHTML = `<p>Laci ditutup ${when(d.deadline)}.</p><p>Hubungi dosen jika perlu pengumpulan susulan.</p>`;
+    }
   }
 
   function setMsg(t) { $('#formMsg').textContent = t || ''; }
@@ -667,6 +712,11 @@
   function bindFolder() {
     $$('.drawer').forEach((btn) => btn.addEventListener('click', () => openDrawer(btn.dataset.cat)));
     $('#folderClose').addEventListener('click', () => closeDrawer(false));
+    $('#lockClose').addEventListener('click', () => closeDrawer(false));
+    lockNote.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') { e.preventDefault(); closeDrawer(false); }
+      trapFocus(lockNote, e);
+    });
     $('#cancelBtn').addEventListener('click', () => closeDrawer(false));
     $('#receiptDone').addEventListener('click', () => closeDrawer(true));
     backdrop.addEventListener('click', () => closeDrawer(!$('#receipt').hidden));
@@ -865,9 +915,10 @@
     };
     const ds = (cat) => {
       const d = adm.data.config.drawers[cat];
-      const reason = !d.open ? 'Dikunci' : (d.deadline && Date.now() > new Date(d.deadline).getTime() ? 'Lewat batas' : '');
+      const reason = closedReason(d, Date.now());
+      const sched = reason === 'Dikunci' ? (d.openAt ? 'Dibuka otomatis ' + esc(fmtDate(d.openAt)) : 'Belum ada jadwal buka') + ', ' : '';
       return `<div class="ds-row">${icon(cat === 'book' ? 'book' : 'spark')}
-        <div><b>${CAT[cat].label}</b><small>${d.deadline ? 'Batas ' + esc(fmtDate(d.deadline)) : 'Tanpa batas waktu'}, maks ${d.maxFiles} file, ${d.maxMB} MB</small></div>
+        <div><b>${CAT[cat].label}</b><small>${sched}${d.deadline ? 'batas ' + esc(fmtDate(d.deadline)) : 'tanpa batas waktu'}, maks ${d.maxFiles} file, ${d.maxMB} MB</small></div>
         <span class="badge ${reason ? 'no' : 'ok'} ml-auto">${icon(reason ? 'lock' : 'check')}${reason || 'Dibuka'}</span></div>`;
     };
     const links = adm.data.links || {};
@@ -1062,6 +1113,7 @@
       return `<div class="set-card" data-set="${cat}">
         <h4>${icon(cat === 'book' ? 'book' : 'spark')}Laci ${CAT[cat].label}</h4>
         <label class="switch"><span>Laci dibuka untuk pengumpulan</span><input type="checkbox" data-k="open" ${d.open ? 'checked' : ''}><span class="track"></span></label>
+        <label class="field"><span>Jadwal buka otomatis (dipakai saat laci dikunci)</span><input type="datetime-local" data-k="openAt" value="${esc(toLocalInput(d.openAt))}"></label>
         <label class="field"><span>Batas waktu (kosongkan bila tanpa batas)</span><input type="datetime-local" data-k="deadline" value="${esc(toLocalInput(d.deadline))}"></label>
         <div class="pair">
           <label class="field"><span>Jumlah file maks</span><input type="number" min="1" max="10" data-k="maxFiles" value="${d.maxFiles}"></label>
@@ -1243,8 +1295,10 @@
         $$('[data-set]', f).forEach((card) => {
           const get = (k) => card.querySelector(`[data-k="${k}"]`);
           const dl = get('deadline').value;
+          const oa = get('openAt').value;
           drawers[card.dataset.set] = {
             open: get('open').checked,
+            openAt: oa ? new Date(oa).toISOString() : '',
             deadline: dl ? new Date(dl).toISOString() : '',
             maxFiles: get('maxFiles').value,
             maxMB: get('maxMB').value,

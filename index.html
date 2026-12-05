@@ -28,6 +28,17 @@
       <p class="plaque-lect">Dosen pengampu: <strong>Bahruddin</strong></p>
     </header>
 
+    <!-- Jam digital & tanggal (tampil di ponsel) -->
+    <div class="deskclock" id="deskclock" role="timer" aria-label="Jam dan tanggal hari ini">
+      <div class="flip" aria-hidden="true">
+        <span class="tile"><b id="dcH">00</b></span>
+        <span class="colon"></span>
+        <span class="tile"><b id="dcM">00</b></span>
+        <span class="tile sec"><b id="dcS">00</b></span>
+      </div>
+      <time class="dc-date" id="dcDate"></time>
+    </div>
+
     <div class="clock" id="clock" aria-hidden="true">
       <div class="clock-face">
         <i class="tick t12"></i><i class="tick t3"></i><i class="tick t6"></i><i class="tick t9"></i>
@@ -168,6 +179,16 @@
         <button type="button" class="btn brass" id="receiptDone"><svg class="ico"><use href="#i-check"/></svg><span>Selesai, tutup laci</span></button>
       </div>
     </div>
+  </section>
+
+  <!-- ======================= KARTU LACI DIKUNCI ======================= -->
+  <section class="lock-note" id="lockNote" role="alertdialog" aria-modal="true" aria-labelledby="lockTitle" aria-describedby="lockBody" hidden>
+    <span class="lock-string" aria-hidden="true"></span>
+    <div class="lock-badge" aria-hidden="true"><svg class="ico"><use href="#i-lock"/></svg></div>
+    <p class="lock-drawer" id="lockDrawer">Laci</p>
+    <h2 class="lock-title" id="lockTitle">Laci masih dikunci oleh dosen.</h2>
+    <div class="lock-body" id="lockBody"></div>
+    <button type="button" class="btn brass" id="lockClose"><span>Tutup laci</span></button>
   </section>
 
   <!-- ======================= ADMIN: LOGIN ======================= -->
