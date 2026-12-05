@@ -189,7 +189,7 @@
         case 'initUpload': {
           const d = db.settings.drawers[b.category];
           if (!d) throw fail('Kategori tugas tidak dikenal.');
-          if (isLocked(d)) throw fail('Laci ' + CAT[b.category].label + ' masih dikunci oleh dosen.', 'CLOSED');
+          if (isLocked(d)) throw fail('Laci ' + CAT[b.category].label + ' masih dikunci.', 'CLOSED');
           if (!isOpen(d)) throw fail('Batas waktu laci ' + CAT[b.category].label + ' sudah lewat.', 'CLOSED');
           const nim = cleanNim(b.nim);
           if (db.settings.rosterRequired && !db.students.some((s) => s.nim === nim)) throw fail('NIM ' + nim + ' belum terdaftar. Hubungi dosen.');
@@ -523,7 +523,7 @@
       return `tanggal <b>${esc(dateLong.format(t))}</b> pukul <b>${esc(timeZoned.format(t))}</b>`;
     };
     if (drawerLockedNow(d)) {
-      $('#lockTitle').textContent = 'Laci masih dikunci oleh dosen.';
+      $('#lockTitle').textContent = 'Laci masih dikunci.';
       box.innerHTML = d.openAt
         ? `<p>Dibuka ${when(d.openAt)}.</p><p class="lock-count">${icon('clock')}${esc(countdownText(d.openAt).replace('batas waktu sudah lewat', 'sebentar lagi'))}</p>`
         : '<p>Jadwal pembukaan belum ditentukan. Pantau pengumuman dari dosen.</p>';
