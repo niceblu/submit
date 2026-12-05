@@ -10,8 +10,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Courier+Prime:wght@400;700&family=Instrument+Sans:wght@400;500;600;700&family=Young+Serif&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css">
-  <script src="config.js"></script>
+  <link rel="stylesheet" href="style.css?v=20261206-1">
+  <script src="config.js?v=20261206-1"></script>
 </head>
 <body>
   <!-- ======================= RUANGAN ======================= -->
@@ -31,13 +31,15 @@
     <!-- Jam digital & tanggal (tampil di ponsel) -->
     <div class="deskclock" id="deskclock" role="timer" aria-label="Jam dan tanggal hari ini">
       <div class="flip" aria-hidden="true">
-        <span class="tile"><b id="dcH">00</b></span>
+        <span class="dc-tile"><b id="dcH">--</b></span>
         <span class="colon"></span>
-        <span class="tile"><b id="dcM">00</b></span>
-        <span class="tile sec"><b id="dcS">00</b></span>
+        <span class="dc-tile"><b id="dcM">--</b></span>
+        <span class="dc-tile dc-sec"><b id="dcS">--</b></span>
       </div>
       <time class="dc-date" id="dcDate"></time>
+      <button type="button" class="sound-btn in-clock" data-sound-toggle aria-pressed="true" aria-label="Efek suara laci: aktif" title="Efek suara laci"><svg class="ico on"><use href="#i-sound"/></svg><svg class="ico off"><use href="#i-mute"/></svg></button>
     </div>
+    <button type="button" class="sound-btn in-room" data-sound-toggle aria-pressed="true" aria-label="Efek suara laci: aktif" title="Efek suara laci"><svg class="ico on"><use href="#i-sound"/></svg><svg class="ico off"><use href="#i-mute"/></svg></button>
 
     <div class="clock" id="clock" aria-hidden="true">
       <div class="clock-face">
@@ -220,7 +222,7 @@
       <header class="admin-head">
         <div>
           <h2 id="adminTitle">Buku Induk Pengumpulan</h2>
-          <p class="admin-sub">ICT &amp; AI in ELT, dosen: Bahruddin</p>
+          <p class="admin-sub">ICT &amp; AI in ELT, dosen Bahruddin</p>
         </div>
         <div class="admin-tools">
           <button class="btn small ghost" type="button" id="admRefresh"><svg class="ico"><use href="#i-refresh"/></svg><span>Muat ulang</span></button>
@@ -262,6 +264,8 @@
       <symbol id="i-gauge" viewBox="0 0 24 24"><path d="M4 20h16"/><rect x="5" y="11" width="3" height="6" rx="1"/><rect x="10.5" y="6" width="3" height="11" rx="1"/><rect x="16" y="9" width="3" height="8" rx="1"/></symbol>
       <symbol id="i-logout" viewBox="0 0 24 24"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 16l-4-4 4-4M6 12h10"/></symbol>
       <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.6-4.5L4 8M4 4v4h4M4 13a8 8 0 0 0 14.6 4.5L20 16M20 20v-4h-4"/></symbol>
+      <symbol id="i-sound" viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6M18.2 6.5a7.8 7.8 0 0 1 0 11"/></symbol>
+      <symbol id="i-mute" viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M16 9.5l5 5M21 9.5l-5 5"/></symbol>
       <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
       <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 3 2 20h20z"/><path d="M12 10v4.5M12 17.5v.01"/></symbol>
       <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
@@ -270,6 +274,6 @@
     </defs>
   </svg>
 
-  <script src="app.js"></script>
+  <script src="app.js?v=20261206-1"></script>
 </body>
 </html>

@@ -264,6 +264,83 @@
   })();
 
   /* ---------------------------------------------------------------
+   * EFEK SUARA (Web Audio, dimuat di awal agar tanpa jeda)
+   * ------------------------------------------------------------- */
+  const Sound = (() => {
+    const FILES = { open: 'laci-buka.mp3', close: 'laci-tutup.mp3', lock: 'gembok.mp3' };
+    const VER = '?v=20261206-1';
+    const buffers = {};
+    let ctx = null;
+    let enabled = true;
+    try { enabled = localStorage.getItem('laci_sound') !== 'off'; } catch (e) { /* abaikan */ }
+
+    function context() {
+      if (ctx) return ctx;
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      try { ctx = new AC(); } catch (e) { ctx = null; }
+      return ctx;
+    }
+    function decode(c, ab) {
+      return new Promise((res, rej) => {
+        const p = c.decodeAudioData(ab, res, rej);
+        if (p && p.then) p.then(res, rej);
+      });
+    }
+    function preload() {
+      const c = context();
+      if (!c || location.protocol === 'file:') return;
+      Object.keys(FILES).forEach((k) => {
+        fetch(FILES[k] + VER)
+          .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject()))
+          .then((ab) => decode(c, ab))
+          .then((buf) => { buffers[k] = buf; })
+          .catch(() => { /* suara bersifat tambahan; abaikan bila gagal */ });
+      });
+    }
+    function unlock() {
+      const c = context();
+      if (c && c.state === 'suspended') c.resume().catch(() => {});
+    }
+    function play(name, opt = {}) {
+      if (!enabled) return;
+      const c = context();
+      const buf = buffers[name];
+      if (!c || !buf) return;
+      unlock();
+      const src = c.createBufferSource();
+      src.buffer = buf;
+      src.playbackRate.value = (opt.rate || 1) * (0.96 + Math.random() * 0.08); // variasi alami
+      const g = c.createGain();
+      g.gain.value = (opt.gain == null ? 0.9 : opt.gain) * (0.9 + Math.random() * 0.15);
+      src.connect(g);
+      g.connect(c.destination);
+      src.start(c.currentTime + (opt.delay || 0));
+    }
+    function sync() {
+      $$('[data-sound-toggle]').forEach((b) => {
+        b.setAttribute('aria-pressed', String(enabled));
+        b.setAttribute('aria-label', 'Efek suara laci: ' + (enabled ? 'aktif' : 'mati'));
+      });
+    }
+    function toggle() {
+      enabled = !enabled;
+      try { localStorage.setItem('laci_sound', enabled ? 'on' : 'off'); } catch (e) { /* abaikan */ }
+      sync();
+      if (enabled) { unlock(); play('close', { gain: 0.5 }); }
+      toast(enabled ? 'Efek suara laci dinyalakan.' : 'Efek suara laci dimatikan.', 'ok', 1800);
+    }
+    function init() {
+      sync();
+      preload();
+      $$('[data-sound-toggle]').forEach((b) => b.addEventListener('click', toggle));
+      // Browser seluler hanya mengizinkan audio setelah sentuhan pertama
+      ['pointerdown', 'keydown', 'touchstart'].forEach((ev) => window.addEventListener(ev, unlock, { passive: true }));
+    }
+    return { init, play };
+  })();
+
+  /* ---------------------------------------------------------------
    * KONFIGURASI & ADEGAN
    * ------------------------------------------------------------- */
   let cfg = {
@@ -393,6 +470,7 @@
     const slot = slotEl(cat);
     slot.classList.remove('is-closing');
     slot.classList.add('is-open');
+    Sound.play('open');
     await sleep(reduceMotion ? 0 : 400);
     const d = cfg.drawers[cat];
     d.isOpen = drawerOpenNow(d);
@@ -401,6 +479,7 @@
     backdrop.hidden = false;
     backdrop.classList.remove('leaving');
     panel.hidden = false;
+    if (panel === lockNote) Sound.play('lock', { delay: reduceMotion ? 0 : 0.42, gain: 0.8 });
     const base = folderBaseTransform(panel);
     if (!reduceMotion) {
       const fr = panel.getBoundingClientRect();
@@ -448,6 +527,7 @@
     await sleep(withPaper && !reduceMotion ? 380 : 60);
     const slot = slotEl(cat);
     slot.classList.add('is-closing');
+    Sound.play('close');
     slot.classList.remove('is-open');
     await sleep(reduceMotion ? 0 : 380);
     slot.classList.remove('is-closing');
@@ -490,7 +570,7 @@
     if (!d.isOpen) {
       closed.hidden = false;
       closed.querySelector('p').textContent = !d.open
-        ? 'Laci ini sedang dikunci dosen, jadi belum bisa menerima tugas. Kamu tetap bisa mengecek berkas yang sudah tersimpan dengan mengisi NIM.'
+        ? 'Laci ini sedang dikunci, jadi belum bisa menerima tugas. Kamu tetap bisa mengecek berkas yang sudah tersimpan dengan mengisi NIM.'
         : `Batas waktu pengumpulan sudah lewat (${fmtDate(d.deadline)}). Hubungi dosen jika perlu pengumpulan susulan.`;
     } else closed.hidden = true;
 
@@ -1331,6 +1411,7 @@
    * MULAI
    * ------------------------------------------------------------- */
   function init() {
+    Sound.init();
     decoratePapers();
     applyConfig();
     startClock();

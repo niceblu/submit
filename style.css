@@ -182,7 +182,7 @@ code { font-family: var(--f-type); font-size: .95em; }
   flex: 1;
   width: 100%;
   display: flex; flex-direction: column; align-items: center; justify-content: flex-end;
-  padding: 24px 0 calc(var(--floor) - 26px);
+  padding: 72px 0 calc(var(--floor) - 26px); /* ruang untuk buku & tanaman di atas lemari */
   position: relative;
 }
 .cabinet {
@@ -907,6 +907,7 @@ details.import .row { display: flex; gap: 10px; align-items: center; flex-wrap: 
 .deskclock { display: none; }
 @media (max-width: 560px) {
   .deskclock {
+    position: relative; z-index: 1;
     display: flex; flex-direction: column; align-items: center; gap: 8px;
     margin-top: 16px;
     padding: 12px 18px 10px;
@@ -919,24 +920,24 @@ details.import .row { display: flex; gap: 10px; align-items: center; flex-wrap: 
     animation: plaqueIn .9s .15s var(--ease-out) both;
   }
   .flip { display: flex; align-items: center; gap: 6px; }
-  .flip .tile {
+  .dc-tile {
     position: relative; display: grid; place-items: center;
     min-width: 62px; height: 58px; padding: 0 6px;
     border-radius: 7px;
     background: linear-gradient(180deg, #2b2420 0 50%, #201a17 50%);
     box-shadow: inset 0 1px 0 rgba(255,255,255,.08), 0 3px 0 #120e0b, 0 5px 8px rgba(0,0,0,.4);
   }
-  .flip .tile::after { /* garis lipatan kartu */
+  .dc-tile::after { /* garis lipatan kartu */
     content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 2px; margin-top: -1px;
     background: rgba(0,0,0,.65); box-shadow: 0 1px 0 rgba(255,255,255,.06);
   }
-  .flip .tile b {
+  .dc-tile b {
     font-family: var(--f-type); font-weight: 700; font-size: 2.35rem; line-height: 1;
     color: #f6e7c4; letter-spacing: .02em;
     font-variant-numeric: tabular-nums;
   }
-  .flip .tile.sec { min-width: 40px; height: 40px; align-self: flex-end; margin-left: 2px; }
-  .flip .tile.sec b { font-size: 1.35rem; color: #d8b464; }
+  .dc-tile.dc-sec { min-width: 40px; height: 40px; align-self: flex-end; margin-left: 2px; }
+  .dc-sec b { font-size: 1.35rem; color: #d8b464; }
   .flip .colon { width: 6px; height: 26px; position: relative; }
   .flip .colon::before, .flip .colon::after { content: ""; position: absolute; left: 0; width: 6px; height: 6px; border-radius: 50%; background: #f6e7c4; }
   .flip .colon::before { top: 4px; } .flip .colon::after { bottom: 4px; }
@@ -947,6 +948,35 @@ details.import .row { display: flex; gap: 10px; align-items: center; flex-wrap: 
     box-shadow: inset 0 1px 2px rgba(0,0,0,.25);
     font-family: var(--f-type); font-weight: 700; font-size: .88rem; color: var(--ink);
   }
+}
+
+
+/* ---------- Tombol efek suara ---------- */
+.sound-btn {
+  position: absolute; z-index: 3;
+  width: 42px; height: 42px;
+  display: grid; place-items: center;
+  border: 0; border-radius: 50%;
+  color: #3a250a;
+  background: radial-gradient(circle at 35% 30%, #fff1bd, var(--brass) 55%, #7d5a1d);
+  box-shadow: 0 4px 10px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.6), inset 0 -2px 2px rgba(0,0,0,.25);
+  transition: transform .15s, filter .2s;
+}
+.sound-btn:hover { filter: brightness(1.06); }
+.sound-btn:active { transform: scale(.94); }
+.sound-btn .ico { width: 21px; height: 21px; stroke-width: 2; }
+.sound-btn .off { display: none; }
+.sound-btn[aria-pressed="false"] { filter: grayscale(.7) brightness(.85); }
+.sound-btn[aria-pressed="false"] .on { display: none; }
+.sound-btn[aria-pressed="false"] .off { display: block; }
+.sound-btn.in-room { top: clamp(18px, 4.5vh, 52px); left: clamp(16px, 3vw, 40px); }
+.sound-btn.in-clock { display: none; }
+@media (max-width: 560px) {
+  .sound-btn.in-room { display: none; }
+  .sound-btn.in-clock { display: grid; right: -54px; top: 50%; margin-top: -21px; }
+}
+@media (max-width: 360px) {
+  .sound-btn.in-clock { position: static; margin: 2px 0 0; width: 34px; height: 34px; }
 }
 
 /* =========================== RESPONSIF =========================== */
