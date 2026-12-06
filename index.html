@@ -10,8 +10,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Courier+Prime:wght@400;700&family=Instrument+Sans:wght@400;500;600;700&family=Young+Serif&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=20261206-1">
-  <script src="config.js?v=20261206-1"></script>
+  <link rel="stylesheet" href="style.css?v=20261206-2">
+  <script src="config.js?v=20261206-2"></script>
 </head>
 <body>
   <!-- ======================= RUANGAN ======================= -->
@@ -37,9 +37,7 @@
         <span class="dc-tile dc-sec"><b id="dcS">--</b></span>
       </div>
       <time class="dc-date" id="dcDate"></time>
-      <button type="button" class="sound-btn in-clock" data-sound-toggle aria-pressed="true" aria-label="Efek suara laci: aktif" title="Efek suara laci"><svg class="ico on"><use href="#i-sound"/></svg><svg class="ico off"><use href="#i-mute"/></svg></button>
     </div>
-    <button type="button" class="sound-btn in-room" data-sound-toggle aria-pressed="true" aria-label="Efek suara laci: aktif" title="Efek suara laci"><svg class="ico on"><use href="#i-sound"/></svg><svg class="ico off"><use href="#i-mute"/></svg></button>
 
     <div class="clock" id="clock" aria-hidden="true">
       <div class="clock-face">
@@ -64,12 +62,13 @@
             <span class="bk b2"><i></i></span>
             <span class="bk b1"><span class="cover"></span><i></i></span>
           </button>
-          <div class="plant" aria-hidden="true">
-            <svg viewBox="0 0 80 110" width="80" height="110">
+          <button type="button" class="plant" data-sound-toggle aria-pressed="true" aria-label="Efek suara laci: nyala" title="Efek suara laci: nyala">
+            <svg viewBox="0 0 80 110" width="80" height="110" aria-hidden="true">
               <g class="leaves">
                 <path d="M40 70 C20 60 8 40 14 22 C30 30 40 48 40 70Z" fill="#5f8f4e"/>
                 <path d="M40 70 C58 58 70 40 64 18 C48 28 40 46 40 70Z" fill="#4c7a3f"/>
-                <path d="M40 72 C34 50 36 26 46 8 C54 28 50 52 40 72Z" fill="#6ea35a"/>
+                <path class="leaf-signal" d="M40 72 C34 50 36 26 46 8 C54 28 50 52 40 72Z"/>
+                <path class="leaf-vein" d="M40 70 C40 52 41 30 46 12" fill="none" stroke-width="1.2"/>
                 <path d="M40 72 C26 66 14 62 6 50 C22 46 34 56 40 72Z" fill="#43703a"/>
                 <path d="M40 72 C54 66 66 64 76 54 C60 48 46 58 40 72Z" fill="#578a47"/>
               </g>
@@ -78,7 +77,7 @@
               <path d="M15 66 H65 V69 H15 Z" fill="#e0956a" opacity=".7"/>
               <path d="M24 106 H56 L57 100 H23Z" fill="#000" opacity=".18"/>
             </svg>
-          </div>
+          </button>
         </div>
         <div class="cab-lip"></div>
         <div class="cab-body">
@@ -144,7 +143,7 @@
           </label>
           <label class="field nim">
             <span>NIM</span>
-            <input type="text" id="fNim" name="nim" inputmode="numeric" maxlength="20" placeholder="Contoh: 24202199" required>
+            <input type="text" id="fNim" name="nim" inputmode="numeric" maxlength="20" placeholder="Contoh: 2201010123" required>
           </label>
         </fieldset>
 
@@ -264,8 +263,6 @@
       <symbol id="i-gauge" viewBox="0 0 24 24"><path d="M4 20h16"/><rect x="5" y="11" width="3" height="6" rx="1"/><rect x="10.5" y="6" width="3" height="11" rx="1"/><rect x="16" y="9" width="3" height="8" rx="1"/></symbol>
       <symbol id="i-logout" viewBox="0 0 24 24"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 16l-4-4 4-4M6 12h10"/></symbol>
       <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.6-4.5L4 8M4 4v4h4M4 13a8 8 0 0 0 14.6 4.5L20 16M20 20v-4h-4"/></symbol>
-      <symbol id="i-sound" viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6M18.2 6.5a7.8 7.8 0 0 1 0 11"/></symbol>
-      <symbol id="i-mute" viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M16 9.5l5 5M21 9.5l-5 5"/></symbol>
       <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
       <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 3 2 20h20z"/><path d="M12 10v4.5M12 17.5v.01"/></symbol>
       <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
@@ -274,6 +271,6 @@
     </defs>
   </svg>
 
-  <script src="app.js?v=20261206-1"></script>
+  <script src="app.js?v=20261206-2"></script>
 </body>
 </html>

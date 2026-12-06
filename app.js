@@ -319,16 +319,22 @@
     }
     function sync() {
       $$('[data-sound-toggle]').forEach((b) => {
+        const label = 'Efek suara laci: ' + (enabled ? 'nyala' : 'mati');
         b.setAttribute('aria-pressed', String(enabled));
-        b.setAttribute('aria-label', 'Efek suara laci: ' + (enabled ? 'aktif' : 'mati'));
+        b.setAttribute('aria-label', label);
+        b.title = label;
       });
     }
-    function toggle() {
+    function toggle(e) {
       enabled = !enabled;
-      try { localStorage.setItem('laci_sound', enabled ? 'on' : 'off'); } catch (e) { /* abaikan */ }
+      try { localStorage.setItem('laci_sound', enabled ? 'on' : 'off'); } catch (err) { /* abaikan */ }
       sync();
-      if (enabled) { unlock(); play('close', { gain: 0.5 }); }
-      toast(enabled ? 'Efek suara laci dinyalakan.' : 'Efek suara laci dimatikan.', 'ok', 1800);
+      const btn = e && e.currentTarget;
+      if (btn) { btn.classList.remove('sway'); void btn.offsetWidth; btn.classList.add('sway'); }
+      if (enabled) { unlock(); play('open', { gain: 0.35 }); }
+      toast(enabled
+        ? 'Efek suara laci nyala. Daun tengah kembali hijau.'
+        : 'Efek suara laci mati. Ketuk pot tanaman lagi untuk menyalakannya.', 'ok', 2600);
     }
     function init() {
       sync();

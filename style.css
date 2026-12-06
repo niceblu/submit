@@ -398,8 +398,29 @@ code { font-family: var(--f-type); font-size: .95em; }
 .books.open .b1 { transform: translateY(-10px) rotate(-14deg); }
 .books:focus-visible { outline-offset: 6px; }
 
-.plant { position: absolute; right: 9%; bottom: 20%; width: calc(var(--cw) * .15); z-index: 2; transform-origin: 50% 100%; }
-.plant svg { width: 100%; height: auto; display: block; filter: drop-shadow(0 4px 3px rgba(0,0,0,.35)); }
+/* Tanaman = tombol efek suara. Daun tengah hijau = suara nyala, merah = mati */
+.plant {
+  position: absolute; right: 9%; bottom: 20%;
+  width: calc(var(--cw) * .15);
+  padding: 0; border: 0; background: none;
+  z-index: 2;
+  cursor: pointer;
+  transform-origin: 50% 100%;
+  -webkit-tap-highlight-color: transparent;
+}
+.plant svg { width: 100%; height: auto; display: block; filter: drop-shadow(0 4px 3px rgba(0,0,0,.35)); overflow: visible; }
+.plant:focus-visible { outline-offset: 6px; }
+.plant.sway .leaves { animation: sway .6s ease-out; }
+.leaves { transform-box: fill-box; transform-origin: 50% 100%; }
+.leaf-signal, .leaf-vein {
+  transform-box: view-box; transform-origin: 40px 72px;
+  transition: fill .45s ease, stroke .45s ease, transform .5s var(--ease-drawer);
+}
+.leaf-signal { fill: #6ea35a; }
+.leaf-vein { stroke: #4c7a3f; opacity: .55; }
+.plant[aria-pressed="false"] .leaf-signal { fill: #c4402f; transform: rotate(9deg); }
+.plant[aria-pressed="false"] .leaf-vein { stroke: #8a2418; transform: rotate(9deg); }
+@keyframes sway { 0% { transform: rotate(0); } 25% { transform: rotate(-5deg); } 55% { transform: rotate(4deg); } 80% { transform: rotate(-2deg); } 100% { transform: rotate(0); } }
 
 .hint {
   position: absolute; left: 0; right: 0;
@@ -951,33 +972,6 @@ details.import .row { display: flex; gap: 10px; align-items: center; flex-wrap: 
 }
 
 
-/* ---------- Tombol efek suara ---------- */
-.sound-btn {
-  position: absolute; z-index: 3;
-  width: 42px; height: 42px;
-  display: grid; place-items: center;
-  border: 0; border-radius: 50%;
-  color: #3a250a;
-  background: radial-gradient(circle at 35% 30%, #fff1bd, var(--brass) 55%, #7d5a1d);
-  box-shadow: 0 4px 10px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.6), inset 0 -2px 2px rgba(0,0,0,.25);
-  transition: transform .15s, filter .2s;
-}
-.sound-btn:hover { filter: brightness(1.06); }
-.sound-btn:active { transform: scale(.94); }
-.sound-btn .ico { width: 21px; height: 21px; stroke-width: 2; }
-.sound-btn .off { display: none; }
-.sound-btn[aria-pressed="false"] { filter: grayscale(.7) brightness(.85); }
-.sound-btn[aria-pressed="false"] .on { display: none; }
-.sound-btn[aria-pressed="false"] .off { display: block; }
-.sound-btn.in-room { top: clamp(18px, 4.5vh, 52px); left: clamp(16px, 3vw, 40px); }
-.sound-btn.in-clock { display: none; }
-@media (max-width: 560px) {
-  .sound-btn.in-room { display: none; }
-  .sound-btn.in-clock { display: grid; right: -54px; top: 50%; margin-top: -21px; }
-}
-@media (max-width: 360px) {
-  .sound-btn.in-clock { position: static; margin: 2px 0 0; width: 34px; height: 34px; }
-}
 
 /* =========================== RESPONSIF =========================== */
 @media (max-width: 900px) {
