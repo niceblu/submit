@@ -111,14 +111,14 @@
         const data = DEMO ? '' : await blobToBase64(file.slice(offset, end));
         const r = await api('uploadChunk', { uploadId: init.uploadId, start: offset, data, _len: end - offset });
         tries = 0;
-        if (r.done) { onProgress(1, 1, 0); return r.submission; }
+        if (r.done) { onProgress(1, 1, 0); return Object.assign({ access: r.access }, r.submission); }
         offset = Number(r.next) || 0;
       } catch (e) {
         if (!(e.network || e.code === 'RETRY') || ++tries > 4) throw e;
         await sleep(1200 * tries);
         try {
           const st = await api('uploadOffset', { uploadId: init.uploadId });
-          if (st.done) { onProgress(1, 1, 0); return st.submission; }
+          if (st.done) { onProgress(1, 1, 0); return Object.assign({ access: st.access }, st.submission); }
           offset = Number(st.next) || 0;
         } catch (e2) { if (e2.code === 'EXPIRED') throw e2; }
       }
@@ -127,7 +127,7 @@
 
   /* Backend tiruan untuk pratinjau tanpa Apps Script (tersimpan di localStorage). */
   const Mock = (() => {
-    const KEY = 'laci_demo_v1';
+    const KEY = 'laci_demo_v2';
     const ups = {};
     function seed() {
       const now = Date.now();
@@ -138,9 +138,21 @@
       ].map(([nim, name, kelas]) => ({ nim, name, kelas, added: new Date(now - 864e5 * 9).toISOString() }));
       const mk = (i, nim, name, category, fileName, size, hrs) => ({
         id: 'TG-DEMO-' + i, time: new Date(now - hrs * 36e5).toISOString(), nim, name, category, fileName, size,
-        mime: '', fileId: '', url: '', reviewed: i === 1, note: ''
+        mime: '', fileId: '', url: '', reviewed: i === 1, note: '', feedback: '', feedbackTime: '', readTime: ''
       });
       const openAt = new Date(now + 864e5 * 2); openAt.setHours(8, 0, 0, 0);
+      const iso = (hrs) => new Date(now - hrs * 36e5).toISOString();
+      const subs = [
+        mk(1, '2201010001', 'Aulia Rahmawati', 'book', 'Chapter 3 - AI Tools for Speaking.pdf', 1843200, 30),
+        mk(2, '2201010003', 'Citra Ayu Lestari', 'book', 'Book chapter Citra (final).docx', 912000, 12),
+        mk(3, '2201010003', 'Citra Ayu Lestari', 'digital', 'Vocab quiz app demo.mp4', 31457280, 5),
+        mk(4, '2201010009', 'Gilang Ramadhan', 'digital', 'Interactive storybook.pptx', 8650000, 2)
+      ];
+      Object.assign(subs[0], {
+        feedback: 'Struktur chapter sudah runtut, dan contoh pemakaian AI untuk latihan speaking relevan dengan kelas EFL.\n\nYang perlu diperbaiki:\n1. Tambahkan rujukan riset lima tahun terakhir di subbab 3.2.\n2. Rapikan format sitasi sesuai APA 7.\n\nKirim revisi sebelum batas waktu, ya.',
+        feedbackTime: iso(3)
+      });
+      Object.assign(subs[1], { feedback: 'Bagus. Tambahkan satu tabel perbandingan alat AI.', feedbackTime: iso(10), readTime: iso(8) });
       return {
         password: 'admin',
         settings: {
@@ -151,12 +163,12 @@
           rosterRequired: false,
           announcement: 'Book Chapter: kirim versi PDF.\nDigital Product boleh berupa video, slide, atau tautan dalam PDF.'
         },
-        subs: [
-          mk(1, '2201010001', 'Aulia Rahmawati', 'book', 'Chapter 3 - AI Tools for Speaking.pdf', 1843200, 30),
-          mk(2, '2201010003', 'Citra Ayu Lestari', 'book', 'Book chapter Citra (final).docx', 912000, 12),
-          mk(3, '2201010003', 'Citra Ayu Lestari', 'digital', 'Vocab quiz app demo.mp4', 31457280, 5),
-          mk(4, '2201010009', 'Gilang Ramadhan', 'digital', 'Interactive storybook.pptx', 8650000, 2)
-        ],
+        subs,
+        access: {
+          '2201010001': { nim: '2201010001', name: 'Aulia Rahmawati', email: 'aulia.rahma@example.com', code: 'K7MP', created: iso(30), lastSent: iso(30) },
+          '2201010003': { nim: '2201010003', name: 'Citra Ayu Lestari', email: 'citra.ayu@example.com', code: 'R4TQ', created: iso(12), lastSent: iso(12) },
+          '2201010009': { nim: '2201010009', name: 'Gilang Ramadhan', email: 'gilang.r@example.com', code: 'W9HD', created: iso(2), lastSent: iso(2) }
+        },
         students
       };
     }
@@ -164,6 +176,9 @@
     const save = (db) => { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) { /* penuh */ } };
     const fail = (m, code) => { const e = new Error(m); e.code = code || ''; return e; };
     const extList = (s) => String(s || '').split(/[\s,;]+/).map((x) => x.replace(/^\./, '').toLowerCase()).filter(Boolean);
+    const maskEmail = (e) => { const [u, d] = String(e || '').split('@'); if (!d) return ''; return (u.length <= 2 ? u[0] + '*' : u[0] + '***' + u[u.length - 1]) + '@' + d; };
+    const isUnread = (x) => !!x.feedback && (!x.readTime || new Date(x.feedbackTime) > new Date(x.readTime));
+    const newCode = () => Array.from({ length: 4 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.floor(Math.random() * 32)]).join('');
     const isLocked = (d) => !d.open && !(d.openAt && Date.now() >= new Date(d.openAt).getTime());
     const isOpen = (d) => !isLocked(d) && !(d.deadline && Date.now() > new Date(d.deadline).getTime());
     function pub(db) {
@@ -183,8 +198,9 @@
         case 'status': {
           const nim = cleanNim(b.nim);
           const files = { book: [], digital: [] };
-          db.subs.filter((s) => s.nim === nim).forEach((s) => files[s.category].push({ id: s.id, fileName: s.fileName, size: s.size, time: s.time }));
-          return { nim, registered: !db.settings.rosterRequired || db.students.some((s) => s.nim === nim), files };
+          db.subs.filter((s) => s.nim === nim).forEach((s) => files[s.category].push({ id: s.id, fileName: s.fileName, size: s.size, time: s.time, hasNote: !!s.feedback, unread: isUnread(s) }));
+          const acc = (db.access || {})[nim];
+          return { nim, registered: !db.settings.rosterRequired || db.students.some((s) => s.nim === nim), files, access: acc ? { registered: true, email: maskEmail(acc.email) } : { registered: false, email: '' } };
         }
         case 'initUpload': {
           const d = db.settings.drawers[b.category];
@@ -193,25 +209,68 @@
           if (!isOpen(d)) throw fail('Batas waktu laci ' + CAT[b.category].label + ' sudah lewat.', 'CLOSED');
           const nim = cleanNim(b.nim);
           if (db.settings.rosterRequired && !db.students.some((s) => s.nim === nim)) throw fail('NIM ' + nim + ' belum terdaftar. Hubungi dosen.');
+          const email = String(b.email || '').trim().toLowerCase();
+          if (!(db.access || {})[nim] && !/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(email)) throw fail('Email aktif wajib diisi agar kode akses Catatan Dosen bisa dikirim.', 'EMAIL');
           if (b.size > d.maxMB * 1048576) throw fail('Ukuran file melebihi ' + d.maxMB + ' MB.');
           const used = db.subs.filter((s) => s.nim === nim && s.category === b.category).length;
           if (used >= d.maxFiles) throw fail('Kuota laci penuh: kamu sudah mengumpulkan ' + used + ' dari ' + d.maxFiles + ' file.', 'QUOTA');
           const id = 'u' + Math.random().toString(36).slice(2);
-          ups[id] = { nim, name: String(b.name).trim(), category: b.category, fileName: b.fileName, size: b.size, mime: b.mimeType, got: 0 };
+          ups[id] = { nim, name: String(b.name).trim(), email, category: b.category, fileName: b.fileName, size: b.size, mime: b.mimeType, got: 0 };
           return { uploadId: id, chunkSize: 4 * 1048576 };
         }
         case 'uploadChunk': {
           const u = ups[b.uploadId]; if (!u) throw fail('Sesi unggah kedaluwarsa.', 'EXPIRED');
           u.got = b.start + b._len;
           if (u.got < u.size) return { done: false, next: u.got };
-          const sub = { id: 'TG-DEMO-' + Math.random().toString(36).slice(2, 6).toUpperCase(), time: new Date().toISOString(), nim: u.nim, name: u.name, category: u.category, fileName: u.fileName, size: u.size, mime: u.mime, fileId: '', url: '', reviewed: false, note: '' };
-          db.subs.push(sub); save(db); delete ups[b.uploadId];
-          return { done: true, submission: { id: sub.id, time: sub.time, fileName: sub.fileName, size: sub.size, category: sub.category } };
+          const sub = { id: 'TG-DEMO-' + Math.random().toString(36).slice(2, 6).toUpperCase(), time: new Date().toISOString(), nim: u.nim, name: u.name, category: u.category, fileName: u.fileName, size: u.size, mime: u.mime, fileId: '', url: '', reviewed: false, note: '', feedback: '', feedbackTime: '', readTime: '' };
+          db.subs.push(sub); delete ups[b.uploadId];
+          db.access = db.access || {};
+          let access;
+          const acc = db.access[u.nim];
+          if (acc) access = { isNew: false, email: maskEmail(acc.email) };
+          else {
+            const code = newCode();
+            db.access[u.nim] = { nim: u.nim, name: u.name, email: u.email, code, created: sub.time, lastSent: sub.time };
+            access = { isNew: true, email: maskEmail(u.email), sent: true, demoCode: code };
+          }
+          save(db);
+          return { done: true, submission: { id: sub.id, time: sub.time, fileName: sub.fileName, size: sub.size, category: sub.category }, access };
         }
         case 'uploadOffset': { const u = ups[b.uploadId]; if (!u) throw fail('Sesi unggah kedaluwarsa.', 'EXPIRED'); return { done: false, next: u.got }; }
         case 'adminLogin': if (b.password !== db.password) throw fail('Kata sandi salah.'); return { token: 'demo-token' };
         case 'adminLogout': return { ok: true };
-        case 'adminData': needAdmin(); return { config: pub(db), settings: db.settings, submissions: db.subs.map((s, i) => Object.assign({ row: i + 2 }, s)), students: db.students, links: { spreadsheet: '', folder: '' } };
+        case 'adminData': needAdmin(); return { config: pub(db), settings: db.settings, submissions: db.subs.map((s, i) => Object.assign({ row: i + 2 }, s)), students: db.students, access: Object.values(db.access || {}), links: { spreadsheet: '', folder: '' } };
+        case 'feedback': {
+          const nim = cleanNim(b.nim); const acc = (db.access || {})[nim];
+          if (!acc) throw fail('NIM ini belum punya kode akses. Kode dibuat dan dikirim ke email setelah file pertamamu tersimpan.', 'NOACCESS');
+          if (String(b.code || '').trim().toUpperCase() !== acc.code) throw fail('Kode akses salah.', 'BADCODE');
+          const t = new Date().toISOString(); const items = [];
+          db.subs.filter((x) => x.nim === nim && x.feedback).forEach((x) => {
+            if (isUnread(x)) x.readTime = t;
+            items.push({ id: x.id, category: x.category, fileName: x.fileName, time: x.time, feedback: x.feedback, feedbackTime: x.feedbackTime });
+          });
+          save(db); return { nim, name: acc.name, items, files: db.subs.filter((x) => x.nim === nim).length };
+        }
+        case 'resendCode': {
+          const acc = (db.access || {})[cleanNim(b.nim)];
+          if (!acc) throw fail('NIM ini belum punya kode akses. Kode dibuat setelah file pertamamu tersimpan.', 'NOACCESS');
+          return { email: maskEmail(acc.email), demoCode: acc.code };
+        }
+        case 'adminSetFeedback': {
+          needAdmin(); const x = db.subs.find((y) => y.id === b.id); if (!x) throw fail('Data tidak ditemukan.');
+          x.feedback = String(b.feedback || '').trim(); x.feedbackTime = x.feedback ? new Date().toISOString() : ''; x.readTime = '';
+          save(db); return { id: x.id, feedback: x.feedback, feedbackTime: x.feedbackTime, readTime: '' };
+        }
+        case 'adminAccess': {
+          needAdmin(); const nim = cleanNim(b.nim); db.access = db.access || {}; let acc = db.access[nim];
+          if (b.op === 'email') {
+            const e = String(b.email || '').trim().toLowerCase();
+            if (!/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(e)) throw fail('Alamat email tidak valid.');
+            if (acc) acc.email = e; else acc = db.access[nim] = { nim, name: b.name || nim, email: e, code: newCode(), created: new Date().toISOString(), lastSent: '' };
+          } else if (b.op === 'regenerate') { if (!acc) throw fail('Mahasiswa ini belum punya kode akses.'); acc.code = newCode(); }
+          else if (!acc) throw fail('Mahasiswa ini belum punya kode akses.');
+          acc.lastSent = new Date().toISOString(); save(db); return { access: acc, sent: true };
+        }
         case 'adminSaveSettings': {
           needAdmin();
           const inc = b.settings || {};
@@ -391,7 +450,7 @@
       st.hidden = !reason;
       st.textContent = reason;
       $(`.drawer[data-cat="${k}"]`).classList.toggle('is-locked', !!reason);
-      $(`.drawer[data-cat="${k}"]`).setAttribute('aria-label', `Laci ${CAT[k].label}${reason ? ' (' + reason.toLowerCase() + ')' : ''}, buka untuk mengumpulkan`);
+      $(`.drawer[data-cat="${k}"]`).setAttribute('aria-label', `Laci ${CAT[k].label}${reason ? ' (' + reason.toLowerCase() + ')' : ''}, buka untuk mengumpulkan${typeof mailFlags !== 'undefined' && mailFlags[k] ? '. Ada catatan dosen baru' : ''}`);
     });
     const note = $('#note');
     if (cfg.announcement && cfg.announcement.trim()) {
@@ -440,7 +499,8 @@
   const folder = $('#folder');
   const backdrop = $('#folderBackdrop');
   const form = $('#submitForm');
-  const fName = $('#fName'), fNim = $('#fNim');
+  const fName = $('#fName'), fNim = $('#fNim'), fEmail = $('#fEmail');
+  const emailOk = (v) => /^[^\s@<>()"',;]+@[^\s@<>()"',;]+\.[a-z]{2,}$/i.test(String(v || '').trim());
   const fileInput = $('#fileInput');
   const drop = $('#drop');
   let active = null;         // kategori laci yang sedang terbuka
@@ -460,7 +520,9 @@
     try { return JSON.parse(localStorage.getItem('laci_identity') || '{}'); } catch (e) { return {}; }
   }
   function saveIdentity() {
-    try { localStorage.setItem('laci_identity', JSON.stringify({ name: fName.value.trim(), nim: cleanNim(fNim.value) })); } catch (e) { /* abaikan */ }
+    const prev = loadIdentity();
+    const email = emailOk(fEmail.value) ? fEmail.value.trim().toLowerCase() : (prev.email || '');
+    try { localStorage.setItem('laci_identity', JSON.stringify({ name: fName.value.trim(), nim: cleanNim(fNim.value), email })); } catch (e) { /* abaikan */ }
   }
 
   function folderBaseTransform(el = folder) {
@@ -481,7 +543,7 @@
     const d = cfg.drawers[cat];
     d.isOpen = drawerOpenNow(d);
     panel = d.isOpen ? folder : lockNote;
-    if (d.isOpen) prepareFolder(cat); else prepareLockNote(cat);
+    if (d.isOpen) prepareFolder(cat); else { prepareLockNote(cat); refreshLockFb(); }
     backdrop.hidden = false;
     backdrop.classList.remove('leaving');
     panel.hidden = false;
@@ -583,7 +645,8 @@
     const id = loadIdentity();
     if (!fName.value && id.name) fName.value = id.name;
     if (!fNim.value && id.nim) fNim.value = id.nim;
-    fName.classList.remove('invalid'); fNim.classList.remove('invalid');
+    if (!fEmail.value && id.email) fEmail.value = id.email;
+    fName.classList.remove('invalid'); fNim.classList.remove('invalid'); fEmail.classList.remove('invalid');
     queue = [];
     renderQueue();
     setMsg('');
@@ -641,13 +704,65 @@
       for (let i = 0; i < d.maxFiles; i++) html.push(`<li class="slot-card loading">${icon('clock')}<span>Memeriksa laci…</span></li>`);
       $('#slotsCount').textContent = '';
     } else {
-      files.forEach((f) => html.push(`<li class="slot-card filled">${icon('check', 'ok')}<span><span class="fname">${esc(f.fileName)}</span><span class="meta">${fmtBytes(f.size)}, ${esc(fmtDate(f.time))}</span></span></li>`));
+      files.forEach((f) => html.push(`<li class="slot-card filled">${icon('check', 'ok')}<span><span class="fname">${esc(f.fileName)}</span><span class="meta">${fmtBytes(f.size)}, ${esc(fmtDate(f.time))}</span></span>${f.hasNote ? `<span class="note-flag ${f.unread ? 'new' : ''}" title="${f.unread ? 'Ada catatan dosen baru' : 'Ada catatan dosen'}">${icon('mail')}</span>` : ''}</li>`));
       for (let i = files.length; i < d.maxFiles; i++) html.push(`<li class="slot-card empty">${icon('file')}<span>Slot ${i + 1} masih kosong</span></li>`);
       $('#slotsCount').textContent = `${Math.min(files.length, d.maxFiles)} dari ${d.maxFiles} terisi`;
       const st = statusCache[nim];
       if (st && st.registered === false) setMsg('NIM ini belum terdaftar di daftar mahasiswa. Periksa kembali atau hubungi dosen.');
     }
     ul.innerHTML = html.join('');
+    renderEmail();
+    renderFbBtn();
+  }
+
+  function noteStats(nim, cat) {
+    const st = statusCache[nim];
+    if (!st || !st.files) return null;
+    const files = cat ? (st.files[cat] || []) : [].concat(st.files.book || [], st.files.digital || []);
+    return { files: files.length, notes: files.filter((f) => f.hasNote).length, unread: files.filter((f) => f.unread).length };
+  }
+
+  function renderEmail() {
+    const st = statusCache[cleanNim(fNim.value)];
+    const known = !!(st && st.access && st.access.registered);
+    $('#emailField').hidden = known;
+    const k = $('#emailKnown');
+    k.hidden = !known;
+    if (known) k.innerHTML = `${icon('mail')}<span>Kode akses Catatan Dosen sudah dikirim ke <b>${esc(st.access.email)}</b>.</span>`;
+  }
+
+  function renderFbBtn() {
+    const btn = $('#fbBtn');
+    const nim = cleanNim(fNim.value);
+    const ns = active && nimOk(nim) ? noteStats(nim, active) : null;
+    if (!ns || !ns.files) { btn.hidden = true; return; }
+    btn.hidden = false;
+    btn.disabled = !ns.notes;
+    btn.classList.toggle('has-new', ns.unread > 0);
+    $('#fbBtnNew').hidden = !ns.unread;
+    $('#fbBtnSub').textContent = ns.unread ? `${ns.unread} catatan baru untuk karyamu`
+      : ns.notes ? `${ns.notes} catatan, ketuk untuk membaca lagi` : 'Belum ada catatan untuk laci ini';
+  }
+
+  const mailFlags = { book: false, digital: false };
+  function updateMail() {
+    const id = loadIdentity();
+    const nim = id.nim && nimOk(id.nim) ? cleanNim(id.nim) : '';
+    Object.keys(CAT).forEach((cat) => {
+      const ns = nim ? noteStats(nim, cat) : null;
+      mailFlags[cat] = !!(ns && ns.unread);
+      $(`[data-mail="${cat}"]`).hidden = !mailFlags[cat];
+    });
+    applyConfig();
+    refreshLockFb();
+  }
+  function refreshLockFb() {
+    if (!active) return;
+    const id = loadIdentity();
+    const ns = id.nim && nimOk(id.nim) ? noteStats(cleanNim(id.nim), active) : null;
+    const isNew = !!(ns && ns.unread);
+    $('#lockFb').classList.toggle('has-new', isNew);
+    $('#lockFbNew').hidden = !isNew;
   }
 
   async function fetchStatus(nim, force) {
@@ -656,6 +771,7 @@
     try {
       const st = await api('status', { nim });
       statusCache[nim] = st;
+      updateMail();
     } catch (e) {
       statusCache[nim] = { nim, registered: true, files: { book: [], digital: [] }, failed: true };
       if (!e.code) toast(e.message, 'err');
@@ -733,6 +849,11 @@
     fNim.classList.toggle('invalid', !nimOk(nim));
     if (!nameOk(name)) { setMsg('Tulis nama lengkap kamu (minimal 3 huruf).'); fName.focus(); return; }
     if (!nimOk(nim)) { setMsg('NIM tidak valid. Gunakan angka tanpa spasi (4–20 karakter).'); fNim.focus(); return; }
+    const st0 = statusCache[nim];
+    const knownEmail = !!(st0 && st0.access && st0.access.registered);
+    const email = fEmail.value.trim().toLowerCase();
+    fEmail.classList.toggle('invalid', !knownEmail && !emailOk(email));
+    if (!knownEmail && !emailOk(email)) { setMsg('Isi email aktif. Kode akses Catatan Dosen akan dikirim ke email ini.'); fEmail.focus(); return; }
     if (!d.isOpen) { setMsg('Laci ini sedang ditutup.'); return; }
     const ready = queue.filter((q) => q.state === 'ready');
     if (!ready.length) { setMsg('Pilih minimal satu file untuk dimasukkan ke laci.'); drop.focus(); return; }
@@ -745,18 +866,18 @@
     btn.innerHTML = '<span class="spin"></span><span>Memasukkan…</span>';
     $('#cancelBtn').disabled = true;
     drop.classList.add('disabled');
-    fName.disabled = fNim.disabled = true;
+    fName.disabled = fNim.disabled = fEmail.disabled = true;
 
     const done = [];
     for (const q of ready) {
       q.state = 'working'; q.progress = 0; renderQueue();
       try {
-        const sub = await uploadFile(q.file, { nim, name, category: active }, (from, to, bytes) => setProgress(q, from, to, bytes));
+        const sub = await uploadFile(q.file, { nim, name, email: emailOk(email) ? email : '', category: active, site: location.origin + location.pathname }, (from, to, bytes) => setProgress(q, from, to, bytes));
         q.state = 'done'; q.progress = 1; done.push(sub);
         if (statusCache[nim]) statusCache[nim].files[active].push({ id: sub.id, fileName: sub.fileName, size: sub.size, time: sub.time });
       } catch (err) {
         q.state = 'error'; q.msg = err.message || 'Gagal mengunggah.';
-        if (err.code === 'QUOTA' || err.code === 'CLOSED' || err.code === 'ROSTER') { renderQueue(); break; }
+        if (err.code === 'QUOTA' || err.code === 'CLOSED' || err.code === 'ROSTER' || err.code === 'EMAIL') { renderQueue(); break; }
       }
       renderQueue();
     }
@@ -766,13 +887,14 @@
     btn.disabled = false;
     $('#cancelBtn').disabled = false;
     drop.classList.remove('disabled');
-    fName.disabled = fNim.disabled = false;
+    fName.disabled = fNim.disabled = fEmail.disabled = false;
 
     const failed = queue.filter((q) => q.state === 'error' && ready.includes(q));
     if (done.length) {
       statusCache[nim] = undefined;
       fetchStatus(nim, true);
-      showReceipt({ name, nim, cat: active, items: done, failed });
+      const accs = done.map((x) => x.access).filter(Boolean);
+      showReceipt({ name, nim, cat: active, items: done, failed, access: accs.find((a) => a.isNew) || accs[0] });
       toast(`${done.length} file tersimpan di laci ${CAT[active].label}.`, 'ok');
     } else if (failed.length) {
       setMsg(failed[0].msg);
@@ -780,7 +902,16 @@
     }
   }
 
-  function showReceipt({ name, nim, cat, items, failed }) {
+  function showReceipt({ name, nim, cat, items, failed, access }) {
+    let accMsg = '';
+    if (access && access.isNew && access.sent) {
+      accMsg = `Kode akses sudah dikirim ke <b>${esc(access.email)}</b>. Pakai kode itu untuk membaca catatan dosen tentang karyamu. Rahasiakan kodenya.`
+        + (DEMO && access.demoCode ? ` <span class="demo-note">Mode demo, email tidak benar-benar dikirim. Kodemu: <b>${esc(access.demoCode)}</b></span>` : '');
+    } else if (access && access.isNew) {
+      accMsg = `<span style="color:var(--stamp-red)">Email kode akses gagal dikirim ke ${esc(access.email)}. Minta dosen mengirim ulang kodenya.</span>`;
+    } else if (access) {
+      accMsg = `Catatan dosen nanti bisa dibuka dengan kode akses yang sudah dikirim ke <b>${esc(access.email)}</b>.`;
+    }
     form.hidden = true;
     const r = $('#receipt');
     $('#receiptBody').innerHTML = `
@@ -789,10 +920,166 @@
       <dt>Laci</dt><dd>${esc(CAT[cat].label)}</dd>
       <dt>Waktu</dt><dd>${esc(fmtDate(items[items.length - 1].time))}</dd>
       <dt>Berkas</dt><dd class="files">${items.map((s) => `<div>${esc(s.fileName)} <span style="color:var(--ink-faint)">(${fmtBytes(s.size)})</span><br><small>Kode: ${esc(s.id)}</small></div>`).join('')}</dd>
-      ${failed.length ? `<dt>Gagal</dt><dd style="color:var(--stamp-red)">${failed.map((f) => esc(f.file.name) + ': ' + esc(f.msg)).join('<br>')}</dd>` : ''}`;
+      ${failed.length ? `<dt>Gagal</dt><dd style="color:var(--stamp-red)">${failed.map((f) => esc(f.file.name) + ': ' + esc(f.msg)).join('<br>')}</dd>` : ''}
+      ${accMsg ? `<dt>Catatan Dosen</dt><dd class="acc-msg">${accMsg}</dd>` : ''}`;
     r.hidden = false;
     $('.folder-paper').scrollTop = 0;
     $('#receiptDone').focus({ preventScroll: true });
+  }
+
+  /* ---------------------------------------------------------------
+   * SURAT: CATATAN DOSEN (dibuka dengan NIM + kode akses)
+   * ------------------------------------------------------------- */
+  const letter = $('#letter');
+  const letterBackdrop = $('#letterBackdrop');
+  const boxes = $$('#codeBoxes input');
+  let letterReturn = null, letterCat = null;
+  const codeValue = () => boxes.map((b) => b.value).join('').toUpperCase();
+  function setCode(v) {
+    const c = String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4);
+    boxes.forEach((b, i) => { b.value = c[i] || ''; });
+  }
+
+  function openLetter(cat, nim) {
+    letterReturn = document.activeElement;
+    letterCat = cat;
+    $('#cNim').value = nim || '';
+    setCode('');
+    $('#codeMsg').textContent = '';
+    $('#codeHint').textContent = DEMO ? 'Mode demo: coba NIM 2201010001 dengan kode K7MP.' : 'Tidak menemukan emailnya? Periksa folder Spam atau Promosi.';
+    $('#codeForm').hidden = false;
+    $('#letterBody').hidden = true;
+    letter.classList.remove('opened');
+    letterBackdrop.hidden = false;
+    letter.hidden = false;
+    if (!reduceMotion) {
+      const base = folderBaseTransform(letter);
+      letter.animate([
+        { transform: `${base} translateY(40px) rotate(2deg) scale(.94)`, opacity: 0 },
+        { transform: base || 'none', opacity: 1 }
+      ], { duration: 420, easing: 'cubic-bezier(.2,.9,.25,1.04)' });
+    }
+    let saved = '';
+    try { saved = nim ? sessionStorage.getItem('laci_fb_' + nim) || '' : ''; } catch (e) { /* abaikan */ }
+    if (saved) { setCode(saved); submitCode(); }
+    else setTimeout(() => (nimOk(nim) ? boxes[0] : $('#cNim')).focus({ preventScroll: true }), 80);
+  }
+
+  function closeLetter() {
+    letter.hidden = true;
+    letterBackdrop.hidden = true;
+    if (letterReturn && letterReturn.focus) letterReturn.focus({ preventScroll: true });
+  }
+
+  async function submitCode(e) {
+    if (e) e.preventDefault();
+    const msg = $('#codeMsg');
+    const nim = cleanNim($('#cNim').value);
+    const code = codeValue();
+    msg.textContent = '';
+    if (!nimOk(nim)) { msg.textContent = 'Isi NIM kamu dengan benar.'; $('#cNim').focus(); return; }
+    if (code.length !== 4) { msg.textContent = 'Masukkan 4 karakter kode akses.'; (boxes[code.length] || boxes[0]).focus(); return; }
+    const btn = $('#codeBtn');
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spin"></span><span>Membuka…</span>';
+    try {
+      const r = await api('feedback', { nim, code });
+      try { sessionStorage.setItem('laci_fb_' + nim, code); } catch (err) { /* abaikan */ }
+      const st = statusCache[nim];
+      if (st) Object.keys(st.files).forEach((k) => st.files[k].forEach((f) => { if (f.hasNote) f.unread = false; }));
+      renderLetter(r, nim);
+      renderSlots();
+      updateMail();
+    } catch (err) {
+      msg.textContent = err.message;
+      if (err.code === 'BADCODE' || err.code === 'LIMIT') {
+        try { sessionStorage.removeItem('laci_fb_' + nim); } catch (e2) { /* abaikan */ }
+        setCode('');
+        boxes[0].focus();
+        letter.classList.remove('shake'); void letter.offsetWidth; letter.classList.add('shake');
+      }
+    } finally {
+      btn.disabled = false;
+      btn.innerHTML = '<span>Buka catatan</span>';
+    }
+  }
+
+  function renderLetter(r, nim) {
+    const items = r.items.slice().sort((a, b) =>
+      ((b.category === letterCat) - (a.category === letterCat)) || (new Date(b.feedbackTime) - new Date(a.feedbackTime)));
+    $('#letterBody').innerHTML = `
+      <p class="letter-greet">Untuk <b>${esc(r.name)}</b> (${esc(nim)}),</p>
+      ${items.length ? items.map((it) => `
+        <article class="note-item">
+          <header>
+            <span class="badge ${esc(it.category)}">${CAT[it.category] ? CAT[it.category].label : esc(it.category)}</span>
+            <span class="note-file">${icon('file')}${esc(it.fileName)}</span>
+          </header>
+          <div class="note-text">${esc(it.feedback)}</div>
+          <footer>Ditulis ${esc(fmtDate(it.feedbackTime))}</footer>
+        </article>`).join('')
+        : '<p class="letter-empty">Dosen belum menulis catatan untuk karyamu. Tombol Catatan Dosen akan berkedip saat catatan baru tersedia.</p>'}
+      <p class="letter-sign">Salam,<br><span>Bahruddin</span></p>
+      <div class="actions"><button type="button" class="btn brass" data-letter-done>${icon('check')}<span>Selesai membaca</span></button></div>`;
+    $('#codeForm').hidden = true;
+    const body = $('#letterBody');
+    body.hidden = false;
+    letter.classList.add('opened');
+    letter.scrollTop = 0;
+    body.querySelector('[data-letter-done]').focus({ preventScroll: true });
+  }
+
+  async function resendCode() {
+    const msg = $('#codeMsg');
+    const nim = cleanNim($('#cNim').value);
+    msg.textContent = '';
+    if (!nimOk(nim)) { msg.textContent = 'Isi NIM kamu dulu, lalu ketuk kirim ulang.'; $('#cNim').focus(); return; }
+    const btn = $('#resendBtn');
+    btn.disabled = true;
+    try {
+      const r = await api('resendCode', { nim, site: location.origin + location.pathname });
+      $('#codeHint').innerHTML = `Kode dikirim ulang ke <b>${esc(r.email)}</b>. Periksa juga folder Spam.` + (DEMO && r.demoCode ? ` Mode demo: kodenya <b>${esc(r.demoCode)}</b>.` : '');
+    } catch (err) { msg.textContent = err.message; }
+    btn.disabled = false;
+  }
+
+  function bindLetter() {
+    $('#fbBtn').addEventListener('click', () => openLetter(active, cleanNim(fNim.value)));
+    $('#lockFb').addEventListener('click', () => {
+      const id = loadIdentity();
+      openLetter(active, id.nim && nimOk(id.nim) ? cleanNim(id.nim) : '');
+    });
+    $('#letterClose').addEventListener('click', closeLetter);
+    letterBackdrop.addEventListener('click', closeLetter);
+    $('#codeForm').addEventListener('submit', submitCode);
+    $('#resendBtn').addEventListener('click', resendCode);
+    $('#letterBody').addEventListener('click', (e) => { if (e.target.closest('[data-letter-done]')) closeLetter(); });
+    letter.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeLetter(); }
+      trapFocus(letter, e);
+    });
+    boxes.forEach((b, i) => {
+      b.addEventListener('input', () => {
+        const v = b.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+        if (v.length > 1) { setCode(codeValue().slice(0, i) + v); (boxes[Math.min(3, i + v.length)]).focus(); }
+        else { b.value = v; if (v && i < 3) boxes[i + 1].focus(); }
+        if (codeValue().length === 4 && nimOk($('#cNim').value)) submitCode();
+      });
+      b.addEventListener('keydown', (e) => {
+        if (e.key === 'Backspace' && !b.value && i > 0) { boxes[i - 1].focus(); boxes[i - 1].value = ''; e.preventDefault(); }
+        if (e.key === 'ArrowLeft' && i > 0) boxes[i - 1].focus();
+        if (e.key === 'ArrowRight' && i < 3) boxes[i + 1].focus();
+      });
+      b.addEventListener('paste', (e) => {
+        const t = (e.clipboardData || window.clipboardData).getData('text');
+        if (!t) return;
+        e.preventDefault();
+        setCode(t);
+        boxes[Math.min(3, codeValue().length)].focus();
+        if (codeValue().length === 4 && nimOk($('#cNim').value)) submitCode();
+      });
+      b.addEventListener('focus', () => b.select());
+    });
   }
 
   function bindFolder() {
@@ -821,6 +1108,7 @@
       if (nimOk(nim)) statusTimer = setTimeout(() => fetchStatus(nim), 550);
     });
     fName.addEventListener('input', () => fName.classList.remove('invalid'));
+    fEmail.addEventListener('input', () => fEmail.classList.remove('invalid'));
 
     drop.addEventListener('click', () => { if (!drop.classList.contains('disabled')) fileInput.click(); });
     drop.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); drop.click(); } });
@@ -984,6 +1272,8 @@
     if (adm.tab === 'students') renderStudentsTable();
   }
 
+  const subUnread = (x) => !!x.feedback && (!x.readTime || new Date(x.feedbackTime) > new Date(x.readTime));
+
   function viewOverview() {
     const st = adminStats();
     const n = st.roster.size;
@@ -1018,6 +1308,11 @@
           </div>
           ${tile('book')}
           ${tile('digital')}
+          <div class="tile">
+            <div class="tile-label">${icon('mail')}Catatan dosen</div>
+            <div class="tile-value">${adm.data.submissions.filter((x) => x.feedback).length}<small>catatan</small></div>
+            <div class="tile-foot">${adm.data.submissions.filter(subUnread).length} belum dibaca mahasiswa</div>
+          </div>
           <div class="tile">
             <div class="tile-label">${icon('file')}Belum diperiksa</div>
             <div class="tile-value">${st.unreviewed}<small>dari ${st.total} file</small></div>
@@ -1065,7 +1360,7 @@
         <button class="btn small ghost" type="button" id="csvBtn">${icon('download')}<span>Unduh CSV</span></button>
       </div>
       <div class="tbl-wrap"><table class="tbl">
-        <thead><tr><th>Waktu</th><th>Mahasiswa</th><th>Laci</th><th>Berkas</th><th>Diperiksa</th><th>Catatan</th><th><span class="sr">Aksi</span></th></tr></thead>
+        <thead><tr><th>Waktu</th><th>Mahasiswa</th><th>Laci</th><th>Berkas</th><th>Diperiksa</th><th>Catatan dosen</th><th>Catatan internal</th><th><span class="sr">Aksi</span></th></tr></thead>
         <tbody id="subBody"></tbody>
       </table></div>
       <p class="count-note" id="subCount"></p>`;
@@ -1089,21 +1384,24 @@
         <td><span class="badge ${s.category}">${CAT[s.category] ? CAT[s.category].label : esc(s.category)}</span></td>
         <td class="fname">${s.url ? `<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.fileName)}</a>` : `<b>${esc(s.fileName)}</b>`}<span class="sub">${fmtBytes(s.size)}</span></td>
         <td><label class="check"><input type="checkbox" data-rev ${s.reviewed ? 'checked' : ''}>${s.reviewed ? 'Sudah' : 'Belum'}</label></td>
-        <td><input class="note-in" data-note value="${esc(s.note)}" placeholder="Tambah catatan" aria-label="Catatan untuk ${esc(s.fileName)}"></td>
+        <td class="fb-cell">${s.feedback
+          ? `<span class="badge ${subUnread(s) ? 'pending' : 'ok'}">${icon(subUnread(s) ? 'mail' : 'check')}${subUnread(s) ? 'Belum dibaca' : 'Dibaca ' + esc(fmtDate(s.readTime, true))}</span>`
+          : ''}<button class="btn small ghost" type="button" data-fb>${icon('mail')}<span>${s.feedback ? 'Ubah' : 'Tulis'}</span></button></td>
+        <td><input class="note-in" data-note value="${esc(s.note)}" placeholder="Hanya terlihat dosen" aria-label="Catatan internal untuk ${esc(s.fileName)}"></td>
         <td><div class="acts">
           ${s.url ? `<a class="icon-btn" href="${esc(s.url)}" target="_blank" rel="noopener" aria-label="Buka file di Drive" title="Buka di Drive">${icon('external')}</a>` : ''}
           <button class="icon-btn del" type="button" data-del aria-label="Hapus pengumpulan ${esc(s.fileName)}" title="Hapus">${icon('trash')}</button>
         </div></td>
       </tr>`).join('')
-      : `<tr class="empty-row"><td colspan="7">${adm.data.submissions.length ? 'Tidak ada data yang cocok dengan filter.' : 'Belum ada tugas yang masuk.'}</td></tr>`;
+      : `<tr class="empty-row"><td colspan="8">${adm.data.submissions.length ? 'Tidak ada data yang cocok dengan filter.' : 'Belum ada tugas yang masuk.'}</td></tr>`;
     $('#subCount').textContent = `Menampilkan ${rows.length} dari ${adm.data.submissions.length} file.`;
   }
 
   function exportCsv() {
     const rows = filteredSubs();
-    const head = ['ID', 'Waktu', 'NIM', 'Nama', 'Laci', 'Nama File', 'Ukuran (byte)', 'URL', 'Diperiksa', 'Catatan'];
+    const head = ['ID', 'Waktu', 'NIM', 'Nama', 'Laci', 'Nama File', 'Ukuran (byte)', 'URL', 'Diperiksa', 'Catatan Internal', 'Catatan untuk Mahasiswa', 'Dibaca Mahasiswa'];
     const q = (v) => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
-    const lines = [head.map(q).join(',')].concat(rows.map((s) => [s.id, fmtDate(s.time), "'" + s.nim, s.name, CAT[s.category] ? CAT[s.category].label : s.category, s.fileName, s.size, s.url, s.reviewed ? 'Ya' : 'Belum', s.note].map(q).join(',')));
+    const lines = [head.map(q).join(',')].concat(rows.map((s) => [s.id, fmtDate(s.time), "'" + s.nim, s.name, CAT[s.category] ? CAT[s.category].label : s.category, s.fileName, s.size, s.url, s.reviewed ? 'Ya' : 'Belum', s.note, s.feedback || '', s.readTime ? fmtDate(s.readTime) : ''].map(q).join(',')));
     const blob = new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
@@ -1138,7 +1436,7 @@
         <label class="search">${icon('search')}<input type="search" id="stuQ" placeholder="Cari nama atau NIM" value="${esc(adm.sq)}" aria-label="Cari mahasiswa"></label>
       </div>
       <div class="tbl-wrap"><table class="tbl">
-        <thead><tr><th>NIM</th><th>Nama</th><th>Kelas</th><th>Book Chapter</th><th>Digital Product</th><th><span class="sr">Aksi</span></th></tr></thead>
+        <thead><tr><th>NIM</th><th>Nama</th><th>Kelas</th><th>Book Chapter</th><th>Digital Product</th><th>Email &amp; kode akses</th><th><span class="sr">Aksi</span></th></tr></thead>
         <tbody id="stuBody"></tbody>
       </table></div>
       <p class="count-note" id="stuCount"></p>`;
@@ -1155,6 +1453,15 @@
     });
     const list = students.map((s) => Object.assign({ registered: true }, s));
     Object.keys(names).forEach((nim) => { if (!students.some((s) => s.nim === nim)) list.push({ nim, name: names[nim], kelas: '', registered: false }); });
+    const accMap = {};
+    (adm.data.access || []).forEach((a) => { accMap[a.nim] = a; });
+    const accCell = (s) => {
+      const a = accMap[s.nim];
+      return a
+        ? `<span class="acc-email">${esc(a.email)}</span><span class="acc-code" title="Kode akses">${esc(a.code)}</span>
+           <span class="acc-acts"><button type="button" class="linkish" data-acc="resend">Kirim ulang</button><button type="button" class="linkish" data-acc="email">Ubah email</button><button type="button" class="linkish" data-acc="regenerate">Kode baru</button></span>`
+        : `<span class="sub">Dibuat otomatis saat file pertama tersimpan.</span><span class="acc-acts"><button type="button" class="linkish" data-acc="email">Atur email &amp; kirim kode</button></span>`;
+    };
     const q = adm.sq.trim().toLowerCase();
     const rows = list.filter((s) => !q || (s.nim + ' ' + s.name).toLowerCase().includes(q))
       .sort((a, b) => (a.registered === b.registered ? a.nim.localeCompare(b.nim) : a.registered ? -1 : 1));
@@ -1170,6 +1477,7 @@
         <td>${esc(s.kelas || '-')}</td>
         <td>${cell(s, 'book')}</td>
         <td>${cell(s, 'digital')}</td>
+        <td class="acc-cell">${accCell(s)}</td>
         <td><div class="acts">
           ${s.registered
             ? `<button class="icon-btn" type="button" data-edit title="Ubah" aria-label="Ubah ${esc(s.name)}">${icon('id')}</button>
@@ -1177,7 +1485,7 @@
             : `<button class="btn small ghost" type="button" data-reg data-name="${esc(s.name)}">${icon('plus')}<span>Daftarkan</span></button>`}
         </div></td>
       </tr>`).join('')
-      : `<tr class="empty-row"><td colspan="6">${list.length ? 'Tidak ada yang cocok.' : 'Daftar mahasiswa masih kosong. Tambahkan satu per satu atau impor sekaligus.'}</td></tr>`;
+      : `<tr class="empty-row"><td colspan="7">${list.length ? 'Tidak ada yang cocok.' : 'Daftar mahasiswa masih kosong. Tambahkan satu per satu atau impor sekaligus.'}</td></tr>`;
     const notYet = (cat) => students.filter((s) => !((counts[s.nim] || {})[cat])).length;
     $('#stuCount').textContent = students.length
       ? `${students.length} terdaftar. Belum mengumpulkan: Book Chapter ${notYet('book')}, Digital Product ${notYet('digital')}.`
@@ -1244,7 +1552,66 @@
       </div>`;
   }
 
+  /* ---------- Editor catatan dosen ---------- */
+  const fbEditor = $('#fbEditor');
+  let fbEditId = null, fbEditReturn = null;
+  function openFbEditor(id, from) {
+    const s = adm.data.submissions.find((x) => x.id === id);
+    if (!s) return;
+    fbEditId = id; fbEditReturn = from;
+    $('#fbEdMeta').innerHTML = `<b>${esc(s.name)}</b> (${esc(s.nim)}), ${CAT[s.category] ? CAT[s.category].label : esc(s.category)}<br>${icon('file')}${s.url ? `<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.fileName)}</a>` : esc(s.fileName)}`
+      + (s.feedback ? `<br><small>${subUnread(s) ? 'Belum dibaca mahasiswa' : 'Dibaca ' + esc(fmtDate(s.readTime))}</small>` : '');
+    $('#fbEdText').value = s.feedback || '';
+    $('#fbEdDelete').hidden = !s.feedback;
+    fbEditor.hidden = false;
+    setTimeout(() => $('#fbEdText').focus(), 50);
+  }
+  function closeFbEditor() {
+    fbEditor.hidden = true;
+    if (fbEditReturn && document.body.contains(fbEditReturn)) fbEditReturn.focus();
+  }
+  async function saveFeedback(text) {
+    const s = adm.data.submissions.find((x) => x.id === fbEditId);
+    if (!s) return;
+    const btn = $('#fbEdSave'); btn.disabled = true;
+    try {
+      const r = await adminCall('adminSetFeedback', { id: s.id, feedback: text });
+      Object.assign(s, { feedback: r.feedback, feedbackTime: r.feedbackTime, readTime: r.readTime });
+      Object.keys(statusCache).forEach((k) => delete statusCache[k]);
+      closeFbEditor();
+      if (adm.tab === 'subs') renderSubsTable(); else renderAdmin();
+      toast(text ? `Catatan untuk ${s.name} disimpan. Tombol Catatan Dosen miliknya akan berkedip sampai dibaca.` : 'Catatan dihapus.', 'ok', 4200);
+    } catch (err) { if (err.code !== 'AUTH') toast(err.message, 'err'); }
+    btn.disabled = false;
+  }
+  async function accessAction(nim, op, btn) {
+    const a = (adm.data.access || []).find((x) => x.nim === nim);
+    const stu = adm.data.students.find((x) => x.nim === nim) || adm.data.submissions.find((x) => x.nim === nim) || {};
+    const payload = { nim, op };
+    if (op === 'email') {
+      const e = window.prompt(`Email untuk ${stu.name || nim} (${nim}). Kode akses akan dikirim ke alamat ini:`, a ? a.email : '');
+      if (e == null) return;
+      if (!emailOk(e)) { toast('Alamat email tidak valid.', 'err'); return; }
+      payload.email = e.trim(); payload.name = stu.name || nim;
+    }
+    if (op === 'regenerate' && !window.confirm(`Buat kode akses baru untuk ${stu.name || nim}? Kode lama tidak berlaku lagi dan kode baru dikirim ke ${a ? a.email : 'emailnya'}.`)) return;
+    btn.disabled = true;
+    try {
+      const r = await adminCall('adminAccess', payload);
+      adm.data.access = (adm.data.access || []).filter((x) => x.nim !== nim).concat([r.access]);
+      renderStudentsTable();
+      toast(r.sent ? `Kode akses dikirim ke ${r.access.email}.` : 'Data tersimpan, tetapi email gagal dikirim. Periksa alamatnya.', r.sent ? 'ok' : 'err', 4500);
+    } catch (err) { btn.disabled = false; if (err.code !== 'AUTH') toast(err.message, 'err'); }
+  }
+
   function bindAdmin() {
+    $('#fbEdForm').addEventListener('submit', (e) => { e.preventDefault(); saveFeedback($('#fbEdText').value.trim()); });
+    $('#fbEdCancel').addEventListener('click', closeFbEditor);
+    $('#fbEdDelete').addEventListener('click', () => { if (window.confirm('Hapus catatan ini? Mahasiswa tidak bisa membacanya lagi.')) saveFeedback(''); });
+    fbEditor.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeFbEditor(); }
+      trapFocus(fbEditor, e);
+    });
     $('#loginForm').addEventListener('submit', doLogin);
     $('#loginCancel').addEventListener('click', closeAdmin);
     $('#admClose').addEventListener('click', closeAdmin);
@@ -1304,6 +1671,10 @@
     body.addEventListener('click', async (e) => {
       const t = e.target;
       if (t.closest('#csvBtn')) { exportCsv(); return; }
+      const fbB = t.closest('[data-fb]');
+      if (fbB) { openFbEditor(fbB.closest('tr').dataset.id, fbB); return; }
+      const accB = t.closest('[data-acc]');
+      if (accB) { accessAction(accB.closest('tr').dataset.nim, accB.dataset.acc, accB); return; }
       const del = t.closest('[data-del]');
       if (del) {
         const sub = adm.data.submissions.find((s) => s.id === del.closest('tr').dataset.id);
@@ -1418,6 +1789,12 @@
    * ------------------------------------------------------------- */
   function init() {
     Sound.init();
+    bindLetter();
+    // Amplop berkedip di laci bila perangkat ini milik mahasiswa yang punya catatan baru
+    const me = loadIdentity();
+    if (me.nim && nimOk(me.nim)) {
+      api('status', { nim: cleanNim(me.nim) }).then((st) => { statusCache[st.nim] = st; updateMail(); }).catch(() => {});
+    }
     decoratePapers();
     applyConfig();
     startClock();
